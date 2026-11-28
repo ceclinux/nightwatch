@@ -71,6 +71,13 @@ When **Show solid stars in the menu bar when tonight is clear** is on in Setting
 solid stars while the plan has a clear window in darkness and the forecast is not stale; otherwise it keeps the usual star,
 star-in-circle or crossed-out star. The setting stays on each Mac, like the text size. Its two strings are translated.
 
+## Menu-bar greeting (this branch)
+
+When the observing window opens (the clear window's start, less the half hour the menu bar counts as "tonight"), the
+menu-bar icon gives one salutation: three solid stars that rock, swell and hop for about a second, then land still. It
+runs whether or not **Show solid stars** is on, and Reduce Motion turns it off. Nothing new is said, so there are no new
+strings: the greeting is movement only, and VoiceOver reads the same sentence as before.
+
 ## Verification
 
 ```sh

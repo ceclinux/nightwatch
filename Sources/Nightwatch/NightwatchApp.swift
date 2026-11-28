@@ -41,6 +41,7 @@ struct MenuBarLabel: View {
     @ObservedObject var store: Store
     let boot: () async -> Void
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         Group {
             if store.config.menuBarFilledStars, MenuBarStars.filled(plan: store.plan, isStale: store.isStale) {
@@ -61,9 +62,14 @@ struct MenuBarLabel: View {
         // VoiceOver: tonight's verdict once, whatever the picture holds.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Copy.menuBarLabel(store.snapshot(), now: Date()))
+        // When the observing window really opens (this branch, 1.9): three solid stars that rock once and hop. Reduce
+        // Motion turns this off, as it does every other movement in Nightwatch.
+        .modifier(RevealShake(progress: reduceMotion ? nil : MenuBarReveal.progress(plan: store.plan, now: store.clockNow)))
+        .animation(.linear(duration: 0.12), value: store.clockNow)
         .task {
             if store.showWelcome { NSApp.activate(); openWindow(id: "welcome") }   // first launch only, before the rest of boot
             await boot()
+            store.startClock()
         }
         .onChange(of: store.targetsRequest) { _, r in
             guard r != nil else { return }
@@ -71,6 +77,20 @@ struct MenuBarLabel: View {
             openWindow(id: "targets")
         }
     }
+}
+
+/// The menu bar's greeting when the observing window opens: a rock of about 22°, a hop of 2 points and a swell, easing
+/// out over a second so it reads as a welcome and not as a warning.
+private struct RevealShake: ViewModifier {
+    let progress: Double?
+    func body(content: Content) -> some View {
+        content
+            .rotationEffect(.degrees(22 * wave))
+            .scaleEffect(1 + 0.16 * abs(wave))
+            .offset(y: -2 * abs(wave))
+    }
+    /// Two quick swings, then still: zero before and after, and at the end, so the icon lands where it started.
+    private var wave: Double { sin((progress ?? 0) * .pi * 4) }
 }
 
 @main

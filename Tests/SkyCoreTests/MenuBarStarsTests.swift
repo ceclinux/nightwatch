@@ -27,6 +27,31 @@ import Foundation
     #expect(!MenuBarStars.filled(plan: plan(cloud: 0, hours: 0), isStale: false))   // no hours: no window
 }
 
+@Test func theMenuBarGreetsTheStartOfTheWindowOnce() throws {
+    let site = Site(name: "Malham", latitude: 53.38, longitude: -1.47, elevationM: 300, timeZoneID: "UTC", bortle: 3)
+    let night = try Ephemeris.night(localDate: ISO8601DateFormatter().date(from: "2026-11-20T12:00:00Z")!, site: site)
+    let start = ISO8601DateFormatter().date(from: "2026-11-20T17:00:00Z")!
+    let hours = (0..<15).map { i in
+        HourlyConditions(time: start.addingTimeInterval(Double(i) * 3600), cloudTotal: 0, cloudLow: nil, cloudMid: nil, cloudHigh: nil,
+                         tempC: 8, dewPointC: 6, humidityPct: nil, windKmh: nil, gustKmh: nil, visibilityM: nil, seeing: nil, transparency: nil)
+    }
+    let plan = Planner.plan(night: night, forecast: Forecast(fetchedAt: start, latitude: site.latitude, longitude: site.longitude, hours: hours, seeingSource: nil),
+                            catalog: Catalog(objects: []), constellations: [], site: site, fov: FieldOfView(widthDeg: 2.1, heightDeg: 1.2), rule: GoRule())
+    let open = try #require(plan.primary).start
+    let at = open.addingTimeInterval(-MenuBarReveal.lead)
+    // Nothing until half an hour before the window; then the greeting, which lasts about a second; then nothing again.
+    #expect(!MenuBarReveal.isRevealing(plan: plan, now: at.addingTimeInterval(-1)))
+    #expect(MenuBarReveal.isRevealing(plan: plan, now: at))
+    #expect(MenuBarReveal.isRevealing(plan: plan, now: at.addingTimeInterval(MenuBarReveal.duration / 2)))
+    #expect(!MenuBarReveal.isRevealing(plan: plan, now: at.addingTimeInterval(MenuBarReveal.duration)))
+    #expect(!MenuBarReveal.isRevealing(plan: plan, now: open.addingTimeInterval(600)))   // already open: not an arrival
+    #expect(!MenuBarReveal.isRevealing(plan: nil, now: at))
+    // The progress runs 0 to 1 and is nil outside the greeting, so the animation never sticks at an angle.
+    #expect(MenuBarReveal.progress(plan: plan, now: at) == 0)
+    #expect((MenuBarReveal.progress(plan: plan, now: at.addingTimeInterval(MenuBarReveal.duration / 2)) ?? -1) > 0.4)
+    #expect(MenuBarReveal.progress(plan: plan, now: at.addingTimeInterval(60)) == nil)
+}
+
 @Test func theMenuBarStarsSettingIsOffUntilAskedForAndStaysOnItsMac() throws {
     #expect(Config.default.menuBarFilledStars == false)
     // A config written before the setting existed reads as off, rather than failing.

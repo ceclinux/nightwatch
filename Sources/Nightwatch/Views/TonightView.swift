@@ -233,7 +233,7 @@ struct TonightView: View {
     /// How far through the night's hours the current time is, for the arc's "now" dot; nil outside them.
     private func nowFraction(_ plan: NightPlan) -> Double? {
         guard let first = plan.darkHours.first?.time else { return nil }
-        let span = Double(plan.darkHours.count) * 3600, t = Date().timeIntervalSince(first)
+        let span = Double(plan.darkHours.count) * 3600, t = store.clockNow.timeIntervalSince(first)   // follows the clock the menu bar keeps
         return t >= 0 && t <= span ? t / span : nil
     }
 

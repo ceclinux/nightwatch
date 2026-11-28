@@ -21,6 +21,9 @@ final class Store: ObservableObject {
     }
     /// The text size is handed to the shared font layer as it changes, so every font made afterwards uses it.
     @Published var config: Config = .default { didSet { TextScale.factor = config.textSize.factor } }
+    /// The clock the menu bar reads (this branch, 1.9): ticked every few seconds about the clear window's opening, and every
+    /// minute while the window is open, so the icon greets it and the popover's "now" dot follows. Not saved anywhere.
+    @Published private(set) var clockNow = Date()
     @Published var plan: NightPlan?
     @Published var tomorrow: NightPlan?
     /// The week ahead page: tonight, tomorrow and the nights after, as far as the forecast reaches.
@@ -62,6 +65,7 @@ final class Store: ObservableObject {
     var booting = false                // set synchronously by boot() so a second label .task cannot boot twice
     var awaitingFix = false            // boot is waiting for this Mac's location: no refresh for a saved site meanwhile
     var scheduler: Scheduler?          // not @Published: doesn't drive UI, just needs stable storage across boot()
+    private var clockTask: Task<Void, Never>?
     var auroraScheduler: Scheduler?
     /// Last aurora status fetched (only while aurora alerts are on and the Sun is down): AuroraWatch UK's, or NOAA's
     /// figure for the site it was read at. Views and alerts read `auroraHere`.
@@ -321,6 +325,30 @@ final class Store: ObservableObject {
     var homeLabel: String { config.sites.isEmpty ? L10n.text("my location") : (homeSite?.name ?? L10n.text("home")) }
     var isStale: Bool { (forecast?.fetchedAt).map { Date().timeIntervalSince($0) > 6 * 3600 } ?? true }
     var iconName: String { Theme.icon(for: plan, stale: isStale, now: Date()) }
+    /// True while the observing window is just opening, for the menu bar's animation (`MenuBarReveal`).
+    var menuBarRevealing: Bool { MenuBarReveal.isRevealing(plan: plan, now: clockNow) }
+
+    /// Ticks `clockNow`: every 3 seconds from an hour before the window opens until it opens, every minute while it is open
+    /// (the popover's "now" dot moves that often), and every 5 minutes otherwise. One loop, so the icon changes on time
+    /// without a timer for every purpose.
+    func startClock() {
+        guard clockTask == nil else { return }
+        clockTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                self.clockNow = Date()
+                try? await Task.sleep(for: .seconds(self.clockStep(now: self.clockNow)))
+            }
+        }
+    }
+
+    func clockStep(now: Date) -> TimeInterval {
+        guard let w = plan?.primary else { return 300 }
+        if now >= w.start && now < w.end { return 60 }
+        let before = w.start.timeIntervalSince(now)
+        // The window's opening is a moment: look closely in the hour before it, or the menu bar's greeting is missed.
+        return before > 0 && before < 3600 ? 3 : 300
+    }
 
     /// `send`: pass the change to this account's other Macs (#49); false for a change that came from one.
     func saveConfig(send: Bool = true) {
